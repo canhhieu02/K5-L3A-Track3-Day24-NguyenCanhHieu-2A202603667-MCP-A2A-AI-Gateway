@@ -23,6 +23,18 @@ xấp xỉ số `failures`.
 | `fault=0.05` | ≈ 19 (361 × 0,0525) | 0 | Xác suất 3 lần lỗi liên tiếp = 0,05³ = 0,000125, kỳ vọng 0,05 lời gọi hỏng hẳn trên 361, nên gần như chắc chắn 0 failures; `server_calls` ≈ 380 |
 | `fault=0.2` | ≈ 87 (361 × 0,24) | 0 (nhưng ≈ 3 case bị agent tự hạ cấp) | 0,2³ = 0,008, kỳ vọng 361 × 0,008 ≈ 2,9 failures; mỗi failure làm 1 case thành `insufficient_evidence` qua `try_call`, không qua fallback của CLI; `server_calls` ≈ 448 |
 
+### 0b. Dự đoán bổ sung (commit trước 2 lần chạy thêm)
+
+Lý do chạy thêm: lần `fault=0.2` đầu ra 0 failures, trong khi kỳ vọng ≈ 2,9. Theo phân phối
+Poisson, xác suất ra 0 khi kỳ vọng 2,9 là e^-2,9 ≈ 5,5 %, nên một lần chạy chưa đủ để kết luận
+retry "che hết" lỗi ở mức 0,2. Tôi chạy lại `fault=0.2` và thêm `fault=0.4` để thấy rõ ngưỡng
+bắt đầu hạ cấp.
+
+| Điều kiện | Dự đoán `retries` | Dự đoán `failures` / case hạ cấp | Dự đoán `fallback_cases` | Vì sao |
+|---|---|---|---|---|
+| `fault=0.2 (lan 2)` | ≈ 87 | ≈ 3 / ≈ 3 | 0 | Cùng công thức như trên; 0 failures vẫn có thể xảy ra (≈ 5,5 %) |
+| `fault=0.4` | ≈ 180–200 (361 × 0,56 ≈ 202, trừ các lời gọi không xảy ra vì case đã dừng) | ≈ 20 / ≈ 20 | 0 | 0,4³ = 0,064, kỳ vọng ≈ 23 lời gọi hỏng hẳn; mỗi case dừng ở lời gọi hỏng đầu tiên nên `requests` < 361 |
+
 Sau khi chạy: dự đoán nào sai, sai vì cơ chế gì?
 
 <điền đối chiếu>
