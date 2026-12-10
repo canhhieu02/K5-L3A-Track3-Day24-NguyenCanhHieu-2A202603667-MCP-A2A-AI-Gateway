@@ -248,7 +248,8 @@ Bài là **mô phỏng**. Với mỗi phần, nêu một hệ quả cụ thể c
   - viết script khám phá dữ liệu qua MCP (ngoài repo);
   - thiết kế và viết `src/student_agent/workflow.py`;
   - chạy lệnh `day24`, phân tích `runs.csv` và audit;
-  - soạn `ARCHITECTURE.md` và báo cáo này.
+  - soạn `ARCHITECTURE.md` và báo cáo này;
+  - viết code, test và script chụp màn hình cho phần bonus trong `advanced/`.
 
   Tôi đọc lại toàn bộ code và số liệu, và tự giải thích được từng luật trong `workflow.py`.
 - **Tài liệu đã đọc:** README, `docs/GUIDE.md`, `docs/mock-server.md`, `docs/resilience.md`,
@@ -258,4 +259,55 @@ Bài là **mô phỏng**. Với mỗi phần, nêu một hệ quả cụ thể c
 
 ## 6. Bonus (nếu làm)
 
-Không làm bài nâng cao.
+Tôi làm cả hai phần: MCP Apps và AG-UI. Code, hướng dẫn chạy và chi tiết thiết kế nằm trong
+[`advanced/README.md`](../../advanced/README.md). Hai phần không sửa `workflow.py` và không
+ghi vào `outputs/` hay `traces/trace.jsonl`. Sau khi chạy demo, `day24 verify` vẫn 9/9 PASS.
+
+### 6.1 MCP Apps: màn hình duyệt case (`advanced/mcp_apps/`)
+
+- **Tool `review_case`**
+  - Có `_meta.ui.resourceUri` trỏ tới View `ui://case-review/review.html`, MIME
+    `text/html;profile=mcp-app`.
+  - View hiển thị: kết luận, các dòng hoàn tiền, bên chịu trách nhiệm, xung đột dữ liệu,
+    timeline từ trace.
+  - Mỗi `evidence_ref` hiện kèm phần nào của kết luận dùng nó. Bằng chứng không được dùng
+    bị đánh dấu "unlinked".
+- **Tool `flag_case`**
+  - Có `visibility: ["app"]`: chỉ View gọi được, model không thấy.
+  - Ghi vào `review/flags.jsonl`. Gọi lại với cùng tham số không ghi thêm dòng.
+- **An toàn**
+  - Kiểm `case_id` theo mẫu và phải có file trong `outputs/` (`../secrets` bị từ chối).
+  - View chỉ nhận message từ `window.parent` và chỉ hiển thị bằng `textContent`.
+- **Test:** `python -m pytest advanced/mcp_apps -q`, 11 passed.
+- **Ảnh chụp:**
+  - [021](../../advanced/mcp_apps/screenshots/review_L3A_MOCK_021.png)
+  - [007](../../advanced/mcp_apps/screenshots/review_L3A_MOCK_007.png)
+  - [082 (đã flag `REFUND_AMOUNT_DOUBT`)](../../advanced/mcp_apps/screenshots/review_L3A_MOCK_082.png)
+- ⚠️ Giả định: host dùng để demo là host tối giản tôi tự viết (`demo_host.py`), không phải
+  `basic-host` của ext-apps. Host này nạp View vào iframe `sandbox="allow-scripts"` và chặn
+  View gọi tool không có `"app"` trong `visibility`.
+
+### 6.2 AG-UI: xem điều tra trực tiếp và hỏi tiếp (`advanced/ag_ui/`)
+
+- **Lượt điều tra**
+  - `POST /agent` nhận `RunAgentInput` và trả về luồng SSE.
+  - Server chạy `solve_case` thật qua `ResilientGateway`. Trong lúc chạy, nó phát:
+    - `STEP_STARTED` / `STEP_FINISHED` cho từng agent;
+    - `TOOL_CALL_START` / `ARGS` / `END` / `RESULT` cho từng lời gọi tool;
+    - `STATE_DELTA` dạng JSON Patch cho timeline.
+  - `TOOL_CALL_RESULT` ghi số lần thử và số lần retry, nên giao diện hiện được badge
+    "retry ×n".
+  - Lỗi thì kết thúc bằng `RUN_ERROR`, sau đó không gửi gì thêm.
+- **Lượt hỏi tiếp** trong cùng thread: trả lời về số tiền hoàn, bên chịu trách nhiệm, bằng
+  chứng, xung đột dữ liệu và lý do, dựa trên output vừa tạo.
+  - Bộ trả lời viết theo luật, không gọi LLM.
+  - Hỏi ở thread khác thì nhận câu "chưa có kết quả".
+- **Test:** `python -m pytest advanced/ag_ui -q`, 6 passed. Các test kiểm:
+  - thứ tự sự kiện khi có retry;
+  - snapshot cộng các delta ra đúng output;
+  - hỏi tiếp trong cùng thread và ở thread khác;
+  - solver lỗi hoặc case lạ thì nhận `RUN_ERROR`.
+- **Ảnh chụp:** [agui_timeline_chat.png](../../advanced/ag_ui/screenshots/agui_timeline_chat.png)
+  - Case L3A_MOCK_015, mock server chạy với `--fault-rate 0.05`.
+  - `get_order` hiện "retry ×1 ok", trạng thái done.
+  - Ba câu hỏi tiếp đều có câu trả lời đúng với output.
